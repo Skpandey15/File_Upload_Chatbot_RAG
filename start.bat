@@ -2,12 +2,12 @@
 title RAG App Launcher
 
 echo Starting RAG backend...
-start "RAG Backend" cmd /k "cd /d D:\RAG_example && python -m uvicorn main:app --reload --port 8000"
+start "RAG Backend" cmd /k "cd /d D:\RAG_example\backend && python -m uvicorn main:app --reload --port 8000"
 
 timeout /t 3 /nobreak > nul
 
 echo Starting React frontend...
-start "RAG Frontend" cmd /k "cd /d D:\RAG_example && npm run dev"
+start "RAG Frontend" cmd /k "cd /d D:\RAG_example\frontend && npm run dev"
 
 timeout /t 4 /nobreak > nul
 

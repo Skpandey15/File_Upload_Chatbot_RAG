@@ -17,7 +17,8 @@ echo.
 set /p RESET="Do you want to clear all uploaded documents (fresh start)? [y/N]: "
 if /i "%RESET%"=="y" (
     echo Deleting chroma_db...
-    rmdir /s /q "D:\RAG_example\chroma_db" > nul 2>&1
+    rmdir /s /q "D:\RAG_example\backend\chroma_db" > nul 2>&1
+    rmdir /s /q "D:\RAG_example\backend\uploads" > nul 2>&1
     echo Done. All documents cleared.
 ) else (
     echo Documents kept. Your uploaded files are still indexed.
