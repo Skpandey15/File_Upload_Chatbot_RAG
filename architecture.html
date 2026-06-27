@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>RAG Pipeline — Architecture Document</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+
+  :root {
+    --accent: #6c63ff;
+    --accent2: #10b981;
+    --accent3: #f59e0b;
+    --accent4: #ef4444;
+    --bg: #fff;
+    --text: #1a1a2e;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --code-bg: #f3f4f6;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: #fff;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ── PRINT ── */
+  @media print {
+    .no-print { display: none !important; }
+    .page-break { page-break-before: always; }
+    body { font-size: 13px; }
+    .cover { min-height: 100vh; }
+  }
+
+  /* ── COVER ── */
+  .cover {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 60px 40px;
+  }
+  .cover-badge {
+    background: rgba(108,99,255,0.3);
+    border: 1px solid rgba(108,99,255,0.6);
+    color: #a5b4fc;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 18px;
+    border-radius: 99px;
+    margin-bottom: 32px;
+  }
+  .cover h1 {
+    font-size: 48px;
+    font-weight: 700;
+    line-height: 1.15;
+    margin-bottom: 16px;
+    background: linear-gradient(90deg, #c7d2fe, #a5f3fc);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .cover h2 {
+    font-size: 20px;
+    font-weight: 400;
+    color: #94a3b8;
+    margin-bottom: 48px;
+  }
+  .cover-meta {
+    display: flex;
+    gap: 40px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .cover-meta-item { text-align: center; }
+  .cover-meta-item .label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+  .cover-meta-item .value { font-size: 15px; color: #e2e8f0; font-weight: 500; margin-top: 4px; }
+
+  /* ── LAYOUT ── */
+  .content {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 60px 40px;
+  }
+
+  /* ── SECTIONS ── */
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  h2.section-title {
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+  .section-desc {
+    color: var(--muted);
+    font-size: 15px;
+    margin-bottom: 40px;
+    max-width: 680px;
+  }
+  h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+    margin: 32px 0 12px;
+  }
+  h4 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin: 20px 0 8px;
+  }
+  p { margin-bottom: 12px; color: #374151; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 48px 0; }
+
+  /* ── DIAGRAM BOXES ── */
+  .diagram {
+    background: #fafafa;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    margin: 24px 0;
+    overflow-x: auto;
+  }
+
+  /* ── FLOW DIAGRAM ── */
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .flow-box {
+    background: #fff;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 20px;
+    text-align: center;
+    min-width: 110px;
+    position: relative;
+  }
+  .flow-box .icon { font-size: 24px; margin-bottom: 6px; }
+  .flow-box .name { font-size: 12px; font-weight: 600; color: var(--text); }
+  .flow-box .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .flow-box.accent { border-color: var(--accent); background: #f5f3ff; }
+  .flow-box.green { border-color: var(--accent2); background: #f0fdf4; }
+  .flow-box.amber { border-color: var(--accent3); background: #fffbeb; }
+  .flow-arrow {
+    font-size: 20px;
+    color: var(--muted);
+    padding: 0 8px;
+    flex-shrink: 0;
+  }
+
+  /* ── ARCH LAYERS ── */
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer {
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .layer-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    width: 80px;
+    flex-shrink: 0;
+  }
+  .layer-boxes { display: flex; gap: 10px; flex-wrap: wrap; }
+  .layer-box {
+    background: rgba(255,255,255,0.7);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .layer.l1 { background: #ede9fe; }
+  .layer.l1 .layer-label { color: #7c3aed; }
+  .layer.l2 { background: #d1fae5; }
+  .layer.l2 .layer-label { color: #065f46; }
+  .layer.l3 { background: #fef3c7; }
+  .layer.l3 .layer-label { color: #92400e; }
+  .layer.l4 { background: #dbeafe; }
+  .layer.l4 .layer-label { color: #1e40af; }
+  .layer.l5 { background: #fce7f3; }
+  .layer.l5 .layer-label { color: #9d174d; }
+
+  /* ── PIPELINE STEPS ── */
+  .steps { display: flex; flex-direction: column; gap: 0; }
+  .step {
+    display: flex;
+    gap: 20px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .step:last-child { border-bottom: none; }
+  .step-num {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .step-body h4 { margin: 0 0 6px; font-size: 15px; }
+  .step-body p { margin: 0; font-size: 13px; color: var(--muted); }
+  .step-body code {
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: 'Fira Code', monospace;
+    font-size: 12px;
+    color: #7c3aed;
+  }
+
+  /* ── TABLE ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 13px;
+  }
+  th {
+    background: #f9fafb;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border);
+    color: var(--text);
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: #374151;
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  td code {
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: 'Fira Code', monospace;
+    font-size: 11px;
+    color: #7c3aed;
+  }
+
+  /* ── CALLOUT ── */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: #f5f3ff;
+    padding: 14px 18px;
+    border-radius: 0 8px 8px 0;
+    margin: 16px 0;
+    font-size: 13px;
+    color: #374151;
+  }
+  .callout.green { border-color: var(--accent2); background: #f0fdf4; }
+  .callout.amber { border-color: var(--accent3); background: #fffbeb; }
+  .callout strong { display: block; margin-bottom: 4px; color: var(--text); }
+
+  /* ── GRID ── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .card h4 { margin-top: 0; font-size: 13px; }
+  .card ul { padding-left: 18px; color: var(--muted); font-size: 12px; }
+  .card ul li { margin-bottom: 4px; }
+
+  /* ── TOC ── */
+  .toc { background: #f9fafb; border-radius: 12px; padding: 24px 28px; margin-bottom: 40px; }
+  .toc h3 { margin-top: 0; font-size: 15px; margin-bottom: 12px; }
+  .toc ol { padding-left: 20px; }
+  .toc li { margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+  .toc li strong { color: var(--text); }
+
+  /* ── PRINT BUTTON ── */
+  .print-btn {
+    position: fixed;
+    bottom: 32px;
+    right: 32px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 24px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(108,99,255,0.4);
+    z-index: 999;
+  }
+  .print-btn:hover { background: #5a52e0; }
+
+  /* ── DATA FLOW SVG WRAPPER ── */
+  .svg-wrap { overflow-x: auto; }
+  svg text { font-family: 'Inter', system-ui, sans-serif; }
+</style>
+</head>
+<body>
+
+<button class="print-btn no-print" onclick="window.print()">Save as PDF</button>
+
+<!-- ═══════════════════════════════════════════════════════ COVER -->
+<div class="cover">
+  <div class="cover-badge">Architecture Document</div>
+  <h1>RAG Pipeline<br/>Document Q&A System</h1>
+  <h2>High Level Design &amp; Low Level Design</h2>
+  <div class="cover-meta">
+    <div class="cover-meta-item">
+      <div class="label">Frontend</div>
+      <div class="value">React 19 + Vite</div>
+    </div>
+    <div class="cover-meta-item">
+      <div class="label">Backend</div>
+      <div class="value">Python FastAPI</div>
+    </div>
+    <div class="cover-meta-item">
+      <div class="label">LLM</div>
+      <div class="value">OpenAI GPT-4o</div>
+    </div>
+    <div class="cover-meta-item">
+      <div class="label">Vector Store</div>
+      <div class="value">ChromaDB</div>
+    </div>
+    <div class="cover-meta-item">
+      <div class="label">Version</div>
+      <div class="value">1.0.0</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ CONTENT -->
+<div class="content">
+
+  <!-- TOC -->
+  <div class="toc">
+    <h3>Table of Contents</h3>
+    <ol>
+      <li><strong>System Overview</strong> — What is RAG and what this app does</li>
+      <li><strong>High Level Design (HLD)</strong> — Components, data flow, and architecture layers</li>
+      <li><strong>Low Level Design (LLD)</strong> — File upload pipeline, query pipeline, API contracts, data models</li>
+      <li><strong>Technology Stack</strong> — Why each technology was chosen</li>
+      <li><strong>Security &amp; Constraints</strong> — Limitations and considerations</li>
+    </ol>
+  </div>
+
+  <!-- ═══ 1. OVERVIEW -->
+  <div class="section-label">Section 1</div>
+  <h2 class="section-title">System Overview</h2>
+  <p class="section-desc">A Retrieval-Augmented Generation (RAG) pipeline that allows users to upload any type of document and ask natural language questions, receiving precise answers grounded in the document content.</p>
+
+  <h3>What is RAG?</h3>
+  <p>RAG (Retrieval-Augmented Generation) is an AI architecture pattern that combines two capabilities:</p>
+  <div class="grid2">
+    <div class="card">
+      <h4>Retrieval</h4>
+      <ul>
+        <li>Documents are broken into chunks</li>
+        <li>Each chunk is converted to a vector embedding</li>
+        <li>When a question is asked, semantically similar chunks are retrieved</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Generation</h4>
+      <ul>
+        <li>Retrieved chunks are passed as context to an LLM</li>
+        <li>The LLM generates a precise answer grounded in the retrieved context</li>
+        <li>Prevents hallucination by constraining to document content</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout">
+    <strong>Why RAG instead of just ChatGPT?</strong>
+    ChatGPT has a training cutoff and doesn't know your private documents. RAG lets any LLM answer questions about your specific files accurately and in real-time.
+  </div>
+
+  <hr/>
+
+  <!-- ═══ 2. HLD -->
+  <div class="page-break"></div>
+  <div class="section-label">Section 2</div>
+  <h2 class="section-title">High Level Design</h2>
+  <p class="section-desc">The system is composed of three major components communicating over HTTP. The user interacts only with the React frontend.</p>
+
+  <h3>Architecture Layers</h3>
+  <div class="diagram">
+    <div class="layers">
+      <div class="layer l1">
+        <div class="layer-label">Presentation</div>
+        <div class="layer-boxes">
+          <div class="layer-box">React UI (Vite)</div>
+          <div class="layer-box">FileUpload Component</div>
+          <div class="layer-box">ChatBox Component</div>
+        </div>
+      </div>
+      <div class="layer l2">
+        <div class="layer-label">API</div>
+        <div class="layer-boxes">
+          <div class="layer-box">FastAPI (Python)</div>
+          <div class="layer-box">CORS Middleware</div>
+          <div class="layer-box">Pydantic Validation</div>
+          <div class="layer-box">Uvicorn ASGI Server</div>
+        </div>
+      </div>
+      <div class="layer l3">
+        <div class="layer-label">Processing</div>
+        <div class="layer-boxes">
+          <div class="layer-box">Text Extraction</div>
+          <div class="layer-box">Text Chunking</div>
+          <div class="layer-box">Context Builder</div>
+        </div>
+      </div>
+      <div class="layer l4">
+        <div class="layer-label">AI / ML</div>
+        <div class="layer-boxes">
+          <div class="layer-box">OpenAI Embeddings API</div>
+          <div class="layer-box">OpenAI GPT-4o</div>
+          <div class="layer-box">ChromaDB Vector Search</div>
+        </div>
+      </div>
+      <div class="layer l5">
+        <div class="layer-label">Storage</div>
+        <div class="layer-boxes">
+          <div class="layer-box">uploads/ (raw files)</div>
+          <div class="layer-box">chroma_db/ (vector embeddings)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3>System Data Flow — Upload Path</h3>
+  <div class="diagram">
+    <div class="flow">
+      <div class="flow-box">
+        <div class="icon">👤</div>
+        <div class="name">User</div>
+        <div class="sub">Drags file</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box accent">
+        <div class="icon">⚛️</div>
+        <div class="name">React UI</div>
+        <div class="sub">Port 5173</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box accent">
+        <div class="icon">🐍</div>
+        <div class="name">FastAPI</div>
+        <div class="sub">Port 8000</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box">
+        <div class="icon">📄</div>
+        <div class="name">Parser</div>
+        <div class="sub">Extract text</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box">
+        <div class="icon">✂️</div>
+        <div class="name">Chunker</div>
+        <div class="sub">Split text</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box green">
+        <div class="icon">🤖</div>
+        <div class="name">OpenAI</div>
+        <div class="sub">Embed chunks</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box green">
+        <div class="icon">🗄️</div>
+        <div class="name">ChromaDB</div>
+        <div class="sub">Store vectors</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>System Data Flow — Query Path</h3>
+  <div class="diagram">
+    <div class="flow">
+      <div class="flow-box">
+        <div class="icon">💬</div>
+        <div class="name">User</div>
+        <div class="sub">Asks question</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box accent">
+        <div class="icon">⚛️</div>
+        <div class="name">React UI</div>
+        <div class="sub">POST /ask</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box accent">
+        <div class="icon">🐍</div>
+        <div class="name">FastAPI</div>
+        <div class="sub">Orchestrate</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box green">
+        <div class="icon">🤖</div>
+        <div class="name">OpenAI</div>
+        <div class="sub">Embed question</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box green">
+        <div class="icon">🔍</div>
+        <div class="name">ChromaDB</div>
+        <div class="sub">Vector search</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box green">
+        <div class="icon">🧠</div>
+        <div class="name">GPT-4o</div>
+        <div class="sub">Generate answer</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-box">
+        <div class="icon">✅</div>
+        <div class="name">Answer</div>
+        <div class="sub">+ sources</div>
+      </div>
+    </div>
+  </div>
+
+  <hr/>
+
+  <!-- ═══ 3. LLD -->
+  <div class="page-break"></div>
+  <div class="section-label">Section 3</div>
+  <h2 class="section-title">Low Level Design</h2>
+  <p class="section-desc">Detailed design of each pipeline stage, API contracts, and internal data structures.</p>
+
+  <h3>3.1 — File Upload Pipeline (Step by Step)</h3>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:#ede9fe;color:#7c3aed">1</div>
+      <div class="step-body">
+        <h4>Receive File</h4>
+        <p>React sends a <code>multipart/form-data</code> POST request to <code>/upload</code>. FastAPI accepts multiple files simultaneously via <code>List[UploadFile]</code>. Each file is read into memory and saved to <code>uploads/{uuid}-{filename}</code>.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#d1fae5;color:#065f46">2</div>
+      <div class="step-body">
+        <h4>Text Extraction</h4>
+        <p>File type is detected by extension. A dedicated parser is used for each type:</p>
+        <table>
+          <tr><th>Extension</th><th>Library</th><th>Method</th></tr>
+          <tr><td><code>.pdf</code></td><td>pypdf</td><td>Page-by-page text extraction</td></tr>
+          <tr><td><code>.docx</code></td><td>python-docx</td><td>Paragraph iteration</td></tr>
+          <tr><td><code>.pptx</code></td><td>python-pptx</td><td>Slide shape text iteration</td></tr>
+          <tr><td><code>.csv</code></td><td>pandas</td><td>DataFrame to string</td></tr>
+          <tr><td><code>.xlsx / .xls</code></td><td>pandas + openpyxl</td><td>Excel read → string</td></tr>
+          <tr><td>Others</td><td>built-in</td><td>UTF-8 plain text read</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#fef3c7;color:#92400e">3</div>
+      <div class="step-body">
+        <h4>Text Chunking</h4>
+        <p>The extracted text is split into overlapping word-based chunks to fit within embedding model token limits and maintain semantic context:</p>
+        <p>• <strong>Chunk size:</strong> 800 words per chunk<br/>
+        • <strong>Overlap:</strong> 100 words between consecutive chunks<br/>
+        • <strong>Purpose of overlap:</strong> Ensures no context is lost at chunk boundaries</p>
+        <div class="callout amber">
+          <strong>Example:</strong> A 5000-word document → ~7 chunks with 100-word overlap. Each chunk is independently searchable.
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#dbeafe;color:#1e40af">4</div>
+      <div class="step-body">
+        <h4>Embedding Generation</h4>
+        <p>All chunks are sent to OpenAI's <code>text-embedding-3-small</code> model. This converts each chunk into a 1536-dimensional float vector that captures the semantic meaning of the text.</p>
+        <p>Semantically similar text → similar vectors (small cosine distance)</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#fce7f3;color:#9d174d">5</div>
+      <div class="step-body">
+        <h4>Vector Storage</h4>
+        <p>Chunks + embeddings + metadata are stored in ChromaDB:</p>
+        <table>
+          <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td><code>id</code></td><td>string</td><td><code>{doc_id}-chunk-{i}</code></td></tr>
+          <tr><td><code>embedding</code></td><td>float[1536]</td><td>OpenAI embedding vector</td></tr>
+          <tr><td><code>document</code></td><td>string</td><td>Raw chunk text</td></tr>
+          <tr><td><code>filename</code></td><td>metadata</td><td>Original file name</td></tr>
+          <tr><td><code>doc_id</code></td><td>metadata</td><td>UUID per document</td></tr>
+          <tr><td><code>chunk_index</code></td><td>metadata</td><td>Chunk position in doc</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <h3>3.2 — Query Pipeline (Step by Step)</h3>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:#ede9fe;color:#7c3aed">1</div>
+      <div class="step-body">
+        <h4>Receive Question</h4>
+        <p>React sends <code>POST /ask</code> with <code>{"question": "...", "top_k": 5}</code>. FastAPI validates the request using Pydantic and checks that ChromaDB has at least one document indexed.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#d1fae5;color:#065f46">2</div>
+      <div class="step-body">
+        <h4>Embed the Question</h4>
+        <p>The question text is sent to <code>text-embedding-3-small</code> to get its 1536-dimensional embedding. This places the question in the same vector space as the document chunks.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#fef3c7;color:#92400e">3</div>
+      <div class="step-body">
+        <h4>Vector Similarity Search</h4>
+        <p>ChromaDB performs cosine similarity search between the question vector and all stored chunk vectors. The top-K most similar chunks are returned (default K=5). Cosine similarity finds semantically relevant content, not just keyword matches.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#dbeafe;color:#1e40af">4</div>
+      <div class="step-body">
+        <h4>Context Assembly</h4>
+        <p>Retrieved chunks are assembled into a structured context string with their source filenames. Each chunk is separated by a delimiter so GPT-4o can distinguish between them.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:#fce7f3;color:#9d174d">5</div>
+      <div class="step-body">
+        <h4>LLM Answer Generation</h4>
+        <p>The context + question are sent to GPT-4o with a system prompt instructing it to answer ONLY from the provided context. The model generates a coherent, grounded answer. The response includes the answer text, list of source files, and number of chunks used.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>3.3 — API Contracts</h3>
+
+  <h4>POST /upload</h4>
+  <table>
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Content-Type</td><td><code>multipart/form-data</code></td></tr>
+    <tr><td>Field name</td><td><code>files</code> (supports multiple)</td></tr>
+    <tr><td>Response 200</td><td><code>{"success": true, "files": [{filename, status, chunks, doc_id}]}</code></td></tr>
+    <tr><td>File saved to</td><td><code>uploads/{uuid}-{originalname}</code></td></tr>
+  </table>
+
+  <h4>POST /ask</h4>
+  <table>
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Content-Type</td><td><code>application/json</code></td></tr>
+    <tr><td>Request body</td><td><code>{"question": string, "top_k": int (default 5)}</code></td></tr>
+    <tr><td>Response 200</td><td><code>{"answer": string, "sources": string[], "chunks_used": int}</code></td></tr>
+    <tr><td>Response 400</td><td>No documents indexed / empty question</td></tr>
+  </table>
+
+  <h4>GET /documents</h4>
+  <table>
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Response 200</td><td><code>{"documents": [{doc_id, filename, chunks}], "total_chunks": int}</code></td></tr>
+  </table>
+
+  <h4>DELETE /documents/{doc_id}</h4>
+  <table>
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Response 200</td><td><code>{"success": true, "deleted_chunks": int}</code></td></tr>
+    <tr><td>Response 404</td><td>Document not found</td></tr>
+  </table>
+
+  <h3>3.4 — Frontend Components</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>FileUpload.jsx</h4>
+      <ul>
+        <li>Drag &amp; drop zone with visual feedback</li>
+        <li>File type icons per MIME type</li>
+        <li>XHR upload with real-time progress bar</li>
+        <li>Per-file status: pending / uploading / done / error</li>
+        <li>Summary bar showing X/N uploaded</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>ChatBox.jsx</h4>
+      <ul>
+        <li>Chat-style conversation history</li>
+        <li>Textarea with Enter-to-send</li>
+        <li>Animated thinking dots while loading</li>
+        <li>Displays answer + source filenames</li>
+        <li>Error messages for failed requests</li>
+        <li>Auto-scroll to latest message</li>
+      </ul>
+    </div>
+  </div>
+
+  <hr/>
+
+  <!-- ═══ 4. TECH STACK -->
+  <div class="page-break"></div>
+  <div class="section-label">Section 4</div>
+  <h2 class="section-title">Technology Stack</h2>
+  <p class="section-desc">Each technology was chosen for a specific reason.</p>
+
+  <table>
+    <tr>
+      <th>Technology</th>
+      <th>Role</th>
+      <th>Why chosen</th>
+    </tr>
+    <tr>
+      <td><strong>React 19</strong></td>
+      <td>Frontend UI</td>
+      <td>Component-based, reactive state management, fast development</td>
+    </tr>
+    <tr>
+      <td><strong>Vite</strong></td>
+      <td>Build tool</td>
+      <td>Near-instant HMR, fast dev server, modern ES module support</td>
+    </tr>
+    <tr>
+      <td><strong>FastAPI</strong></td>
+      <td>Backend API</td>
+      <td>Async Python, automatic OpenAPI docs, Pydantic validation, high performance</td>
+    </tr>
+    <tr>
+      <td><strong>Uvicorn</strong></td>
+      <td>ASGI server</td>
+      <td>Fastest Python ASGI server, supports async operations natively</td>
+    </tr>
+    <tr>
+      <td><strong>OpenAI text-embedding-3-small</strong></td>
+      <td>Embeddings</td>
+      <td>High quality 1536-dim vectors, fast, cost-effective, no local GPU needed</td>
+    </tr>
+    <tr>
+      <td><strong>OpenAI GPT-4o</strong></td>
+      <td>LLM</td>
+      <td>State-of-the-art comprehension, follows instructions precisely, fast responses</td>
+    </tr>
+    <tr>
+      <td><strong>ChromaDB</strong></td>
+      <td>Vector store</td>
+      <td>Embedded DB (no separate server), persistent storage, cosine similarity search, Python-native</td>
+    </tr>
+    <tr>
+      <td><strong>pypdf</strong></td>
+      <td>PDF parsing</td>
+      <td>Pure Python, no external dependencies, reliable text extraction</td>
+    </tr>
+    <tr>
+      <td><strong>python-docx</strong></td>
+      <td>DOCX parsing</td>
+      <td>Official OOXML parser for Microsoft Word documents</td>
+    </tr>
+    <tr>
+      <td><strong>pandas</strong></td>
+      <td>CSV/Excel parsing</td>
+      <td>Industry standard for structured data, handles many formats</td>
+    </tr>
+  </table>
+
+  <hr/>
+
+  <!-- ═══ 5. SECURITY -->
+  <div class="section-label">Section 5</div>
+  <h2 class="section-title">Security &amp; Constraints</h2>
+
+  <h3>Current Constraints</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>Limitations</h4>
+      <ul>
+        <li>No user authentication — anyone on localhost can access</li>
+        <li>No file size limit enforced</li>
+        <li>Image files: text extraction not supported (no OCR)</li>
+        <li>Scanned PDFs (image-based): text extraction will fail</li>
+        <li>Single-user — no multi-tenancy</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Security Measures</h4>
+      <ul>
+        <li>CORS restricted to localhost (can be tightened)</li>
+        <li>Files stored with UUID prefix (no path traversal)</li>
+        <li>API key never sent to frontend</li>
+        <li>ChromaDB is local-only (not network exposed)</li>
+        <li>No SQL — no SQL injection risk</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <strong>Data Privacy</strong>
+    All data stays on your machine. Uploaded files are stored in <code>uploads/</code>, vectors in <code>chroma_db/</code>. Only the text chunks are sent to OpenAI's API for embedding and answering — original files are not transmitted.
+  </div>
+
+  <div class="callout">
+    <strong>OpenAI API Costs</strong>
+    Two API calls are made per upload (embed chunks) and two per question (embed question + GPT-4o completion). text-embedding-3-small is very cheap (~$0.02/1M tokens). GPT-4o costs more but delivers high-quality answers.
+  </div>
+
+</div>
+
+</body>
+</html>
